@@ -10,7 +10,7 @@ from accounts.decorators import role_required
 from .forms import BookingForm
 from .images import optimize_image
 from .models import RepairTicket, TicketPhoto
-from .services import STAFF_ROLES, announce_new_ticket
+from .services import announce_new_ticket, can_work_on
 
 
 @role_required("user")
@@ -53,10 +53,10 @@ def status(request):
 
 @login_required
 def photo(request, pk):
-    """ส่งรูปให้เฉพาะเจ้าของงานซ่อมและพนักงาน (รูปไม่ได้เปิดเป็นไฟล์สาธารณะ)"""
+    """ส่งรูปให้เฉพาะเจ้าของงานซ่อม, เจ้าของร้าน/ผู้ดูแล และช่างที่ได้รับมอบหมายงานนั้น"""
     item = get_object_or_404(TicketPhoto.objects.select_related("ticket"), pk=pk)
     user = request.user
-    if user.role not in STAFF_ROLES and item.ticket.customer_id != user.pk:
+    if not can_work_on(user, item.ticket) and item.ticket.customer_id != user.pk:
         raise PermissionDenied
     try:
         handle = item.image.open("rb")

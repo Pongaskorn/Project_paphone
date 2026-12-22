@@ -1,69 +1,82 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
+from django.db.models import DecimalField, ExpressionWrapper, F, OuterRef, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+MONEY = DecimalField(max_digits=12, decimal_places=2)
+ZERO = Decimal("0.00")
 
-class Transaction(models.Model):
-    """รายการบัญชี 1 แถว = รายรับหรือรายจ่าย 1 รายการ"""
 
-    class Type(models.TextChoices):
-        INCOME = "income", "รายรับ"
-        EXPENSE = "expense", "รายจ่าย"
+def line_total():
+    """รายรับจากอะไหล่ 1 แถว = จำนวน × ราคาที่คิดลูกค้า (ราคา ณ ตอนที่ใช้)"""
+    return ExpressionWrapper(F("quantity") * F("unit_price"), output_field=MONEY)
 
-    class Category(models.TextChoices):
-        # รายรับ
-        REPAIR = "repair", "ค่าซ่อม"
-        SALE = "sale", "ขายสินค้า/อุปกรณ์เสริม"
-        OTHER_IN = "other_in", "รายรับอื่นๆ"
-        # รายจ่าย
-        PARTS = "parts", "ซื้ออะไหล่/สินค้า"
-        RENT = "rent", "ค่าเช่าที่"
-        UTILITIES = "utilities", "ค่าน้ำ/ไฟ/อินเทอร์เน็ต"
-        SALARY = "salary", "ค่าแรง/เงินเดือน"
-        TOOLS = "tools", "เครื่องมือ/อุปกรณ์ร้าน"
-        OTHER_OUT = "other_out", "รายจ่ายอื่นๆ"
 
-    # หมวดไหนเป็นรายรับ ที่เหลือเป็นรายจ่าย (ประเภทของรายการดูจากหมวดเสมอ จึงไม่มีทางไม่ตรงกัน)
-    INCOME_CATEGORIES = (Category.REPAIR, Category.SALE, Category.OTHER_IN)
-    EXPENSE_CATEGORIES = (
-        Category.PARTS, Category.RENT, Category.UTILITIES,
-        Category.SALARY, Category.TOOLS, Category.OTHER_OUT,
+def line_cost():
+    """รายจ่าย (ต้นทุนอะไหล่) 1 แถว = จำนวน × ต้นทุนต่อชิ้น (ต้นทุน ณ ตอนที่ใช้)"""
+    return ExpressionWrapper(F("quantity") * F("unit_cost"), output_field=MONEY)
+
+
+def _parts_sum(expr):
+    from inventory.models import TicketPart
+
+    sub = (
+        TicketPart.objects.filter(ticket_id=OuterRef("ticket_id"))
+        .order_by()
+        .values("ticket_id")
+        .annotate(s=Sum(expr))
+        .values("s")
     )
+    return Coalesce(Subquery(sub, output_field=MONEY), Value(ZERO, output_field=MONEY))
 
-    class Source(models.TextChoices):
-        MANUAL = "manual", "บันทึกเอง"
-        STOCK = "stock", "รับอะไหล่เข้าสต็อก"
 
-    type = models.CharField("ประเภท", max_length=10, choices=Type.choices, db_index=True)
-    category = models.CharField("หมวดหมู่", max_length=20, choices=Category.choices)
-    amount = models.DecimalField("จำนวนเงิน (บาท)", max_digits=10, decimal_places=2)
-    date = models.DateField("วันที่", default=timezone.localdate, db_index=True)
-    description = models.CharField("รายละเอียด", max_length=200, blank=True)
-    ticket = models.ForeignKey(
-        "repairs.RepairTicket", null=True, blank=True, on_delete=models.SET_NULL, related_name="transactions"
+class RepairRecordQuerySet(models.QuerySet):
+    def completed(self):
+        """นับเฉพาะงานที่สถานะ "เสร็จสิ้น" อยู่ตอนนี้
+        (ถ้าเปิดงานกลับมาซ่อมต่อ รายการจะไม่ถูกนับ แต่รายการที่บันทึกไว้ไม่หาย)"""
+        return self.filter(ticket__status="completed")
+
+    def with_totals(self):
+        """เติมยอดของแต่ละงาน
+        parts_amount  = ค่าอะไหล่ที่คิดลูกค้า (รายรับ)
+        income_amount = ค่าบริการ + ค่าอะไหล่ (รายรับรวม)
+        parts_cost    = ต้นทุนอะไหล่ (รายจ่าย)
+        profit_amount = รายรับรวม - ต้นทุนอะไหล่
+        """
+        return (
+            self.annotate(parts_amount=_parts_sum(line_total()), parts_cost=_parts_sum(line_cost()))
+            .annotate(income_amount=ExpressionWrapper(F("labor_fee") + F("parts_amount"), output_field=MONEY))
+            .annotate(profit_amount=ExpressionWrapper(F("income_amount") - F("parts_cost"), output_field=MONEY))
+        )
+
+
+class RepairRecord(models.Model):
+    """บัญชีงานซ่อม: 1 งานซ่อมที่เสร็จสิ้นและเจ้าของร้านกด "บันทึกรายรับ" แล้ว = 1 รายการ
+
+    - รายรับ  = ค่าแรง (กรอกเอง) + ค่าอะไหล่ที่คิดลูกค้า (ดึงจากอะไหล่ที่ใช้ในงาน)
+    - รายจ่าย = ต้นทุนอะไหล่ที่ใช้ในงานนั้น (ดึงจากสต็อกอัตโนมัติ) ไม่มีการบันทึกรายจ่ายเอง
+    - กำไร    = รายรับ - รายจ่าย
+    """
+
+    ticket = models.OneToOneField(
+        "repairs.RepairTicket", on_delete=models.CASCADE, related_name="repair_record"
     )
-    source = models.CharField(max_length=10, choices=Source.choices, default=Source.MANUAL)
+    completed_date = models.DateField("วันที่รับเงิน/ซ่อมเสร็จ", default=timezone.localdate, db_index=True)
+    labor_fee = models.DecimalField("ค่าบริการ (บาท)", max_digits=10, decimal_places=2, default=0)
+    note = models.CharField("หมายเหตุ", max_length=200, blank=True)
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="transactions"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = RepairRecordQuerySet.as_manager()
+
     class Meta:
-        ordering = ["-date", "-id"]
-
-    @property
-    def is_income(self):
-        return self.type == self.Type.INCOME
-
-    # ชื่อ class ของ Tailwind (models.py ถูกสแกนโดย tailwind.config.js)
-    @property
-    def badge_class(self):
-        return "bg-green-100 text-green-700" if self.is_income else "bg-red-100 text-red-700"
-
-    @property
-    def amount_class(self):
-        return "text-green-600" if self.is_income else "text-red-600"
+        ordering = ["-completed_date", "-id"]
 
     def __str__(self):
-        return f"{self.date} {self.get_type_display()} {self.amount}"
+        return f"{self.completed_date} {self.ticket_id}"

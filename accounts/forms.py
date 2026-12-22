@@ -17,10 +17,10 @@ class PortalAuthenticationForm(AuthenticationForm):
         self.allowed_roles = allowed_roles
         self.portal_label = portal_label
         super().__init__(*args, **kwargs)
-        self.fields["username"].label = "ชื่อผู้ใช้"
+        self.fields["username"].label = "อีเมล"
         self.fields["password"].label = "รหัสผ่าน"
         self.fields["username"].widget.attrs.update(
-            {"class": INPUT, "placeholder": "ชื่อผู้ใช้", "autofocus": True}
+            {"class": INPUT, "placeholder": "อีเมล", "autofocus": True}
         )
         self.fields["password"].widget.attrs.update(
             {"class": INPUT, "placeholder": "รหัสผ่าน"}
@@ -43,7 +43,7 @@ class RegisterForm(UserCreationForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["username"].label = "ชื่อผู้ใช้"
+        self.fields["username"].label = "อีเมล"
         self.fields["first_name"].label = "ชื่อ"
         self.fields["last_name"].label = "นามสกุล"
         self.fields["phone"].label = "เบอร์โทรศัพท์"

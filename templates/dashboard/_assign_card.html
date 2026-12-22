@@ -1,0 +1,29 @@
+<div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+  <h3 class="font-bold text-gray-900 mb-3 flex items-center gap-2"><i data-lucide="user-cog" class="w-5 h-5 text-red-600"></i> ช่างผู้รับผิดชอบ</h3>
+
+  {% if is_manager %}
+    <form method="post" action="{% url 'dashboard:assign' ticket.pk %}" class="space-y-3">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.path }}">
+      <select name="technician" class="w-full px-3 py-2.5 rounded-lg border border-gray-300 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-red-500 outline-none transition">
+        <option value="">— ยังไม่มอบหมาย —</option>
+        {% for tech in technicians %}
+          <option value="{{ tech.pk }}" {% if ticket.technician_id == tech.pk %}selected{% endif %}>{{ tech }} · งานค้าง {{ tech.open_jobs }}</option>
+        {% endfor %}
+        {% if ticket.technician and not ticket.technician.is_active %}
+          <option value="{{ ticket.technician_id }}" selected>{{ ticket.technician }} (ปิดใช้งานแล้ว)</option>
+        {% endif %}
+      </select>
+      <button type="submit" class="w-full bg-gray-900 text-white font-bold py-2 rounded-lg hover:bg-gray-800 transition">บันทึกการมอบหมาย</button>
+    </form>
+    {% if not ticket.technician %}
+      <p class="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">งานนี้ยังไม่มีช่างรับผิดชอบ ช่างจะยังมองไม่เห็นงานนี้</p>
+    {% endif %}
+    {% if not technicians %}
+      <p class="mt-3 text-xs text-gray-400">ยังไม่มีบัญชีช่างที่เปิดใช้งาน (สร้างบัญชี role ช่างก่อน)</p>
+    {% endif %}
+  {% else %}
+    <p class="text-sm text-gray-700">{% if ticket.technician_id == user.pk %}<b>คุณ</b> ({{ ticket.technician }}){% else %}{{ ticket.technician|default:"-" }}{% endif %}</p>
+    <p class="text-xs text-gray-400 mt-1">มอบหมายโดยเจ้าของร้าน/ผู้ดูแลระบบ</p>
+  {% endif %}
+</div>

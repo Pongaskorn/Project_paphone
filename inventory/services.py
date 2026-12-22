@@ -63,7 +63,7 @@ def use_part(ticket, part, quantity, actor=None):
         part.pk, -quantity, StockMovement.Type.OUT, actor, f"ใช้ในงาน {ticket.ticket_code}", ticket=ticket
     )
     usage, created = TicketPart.objects.get_or_create(
-        ticket=ticket, part=part, defaults={"quantity": quantity, "unit_price": part.sell_price}
+        ticket=ticket, part=part, defaults={"quantity": quantity, "unit_price": part.sell_price, "unit_cost": part.cost_price}
     )
     if not created:
         usage.quantity += quantity

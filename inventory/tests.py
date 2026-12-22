@@ -92,7 +92,23 @@ class ViewTests(TestCase):
         self.part.refresh_from_db()
         self.assertEqual(self.part.quantity, 3)
 
+    def test_tech_cannot_use_part_on_unassigned_ticket(self):
+        self.client.force_login(self.tech)
+        url = reverse("inventory:ticket_add_part", args=[self.ticket.pk])
+        self.assertEqual(self.client.post(url, {"part": self.part.pk, "quantity": 1}).status_code, 403)
+        self.part.refresh_from_db()
+        self.assertEqual(self.part.quantity, 3)
+
+    def test_tech_cannot_remove_part_on_unassigned_ticket(self):
+        usage = use_part(self.ticket, self.part, 1, self.owner)
+        self.client.force_login(self.tech)
+        url = reverse("inventory:ticket_remove_part", args=[self.ticket.pk, usage.pk])
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertEqual(self.ticket.parts_used.count(), 1)
+
     def test_tech_uses_part_via_ticket_page(self):
+        self.ticket.technician = self.tech
+        self.ticket.save()
         self.client.force_login(self.tech)
         r = self.client.post(
             reverse("inventory:ticket_add_part", args=[self.ticket.pk]), {"part": self.part.pk, "quantity": 2}

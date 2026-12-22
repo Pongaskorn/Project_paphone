@@ -11,13 +11,23 @@
     <a href="{% url 'tech:create' %}" class="bg-red-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-red-700 transition">+ เพิ่มงานซ่อม</a>
   </div>
 
+  <form method="get" class="mb-3 flex flex-wrap items-center gap-2">
+    {% if current %}<input type="hidden" name="status" value="{{ current }}">{% endif %}
+    <label for="tech-filter" class="text-sm text-gray-500">ช่าง:</label>
+    <select id="tech-filter" name="tech" onchange="this.form.submit()" class="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm outline-none focus:ring-2 focus:ring-red-500">
+      <option value="">ทุกคน</option>
+      <option value="none" {% if tech_filter == "none" %}selected{% endif %}>ยังไม่มอบหมาย</option>
+      {% for tech in technicians %}<option value="{{ tech.pk }}" {% if tech_filter == tech.pk|stringformat:"s" %}selected{% endif %}>{{ tech }} ({{ tech.open_jobs }})</option>{% endfor %}
+    </select>
+  </form>
+
   <div class="flex overflow-x-auto gap-2 pb-2 mb-4 no-scrollbar">
-    <a href="{% url 'dashboard:manage' %}"
+    <a href="{% url 'dashboard:manage' %}{% if tech_filter %}?tech={{ tech_filter }}{% endif %}"
        class="px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition {% if not current %}bg-red-600 text-white{% else %}bg-gray-100 text-gray-600 hover:bg-gray-200{% endif %}">
       ทั้งหมด ({{ total }})
     </a>
     {% for s in stats %}
-      <a href="?status={{ s.value }}"
+      <a href="?status={{ s.value }}{% if tech_filter %}&tech={{ tech_filter }}{% endif %}"
          class="px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition {% if current == s.value %}bg-red-600 text-white{% else %}bg-gray-100 text-gray-600 hover:bg-gray-200{% endif %}">
         {{ s.label }} ({{ s.count }})
       </a>
@@ -33,6 +43,7 @@
             <th class="p-4 font-semibold text-gray-600">ลูกค้า</th>
             <th class="p-4 font-semibold text-gray-600">อุปกรณ์/อาการ</th>
             <th class="p-4 font-semibold text-gray-600">สถานะ</th>
+            <th class="p-4 font-semibold text-gray-600">ช่างผู้รับผิดชอบ</th>
             <th class="p-4 font-semibold text-gray-600 text-right">จัดการ</th>
           </tr>
         </thead>
@@ -65,6 +76,18 @@
                 </select>
               </form>
             </td>
+            <td class="p-4">
+              <form method="post" action="{% url 'dashboard:assign' t.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <select name="technician" onchange="this.form.submit()" aria-label="เลือกช่าง"
+                        class="p-2 rounded-lg text-sm border border-gray-200 cursor-pointer outline-none focus:ring-2 focus:ring-gray-300 {% if t.technician %}bg-white text-gray-800{% else %}bg-amber-50 text-amber-700 font-semibold{% endif %}">
+                  <option value="">รอมอบหมาย</option>
+                  {% for tech in technicians %}<option value="{{ tech.pk }}" {% if t.technician_id == tech.pk %}selected{% endif %}>{{ tech }} ({{ tech.open_jobs }})</option>{% endfor %}
+                  {% if t.technician and not t.technician.is_active %}<option value="{{ t.technician_id }}" selected>{{ t.technician }} (ปิดใช้งาน)</option>{% endif %}
+                </select>
+              </form>
+            </td>
             <td class="p-4 text-right whitespace-nowrap">
               <a href="{% url 'tech:detail' t.pk %}" class="inline-block text-sm font-bold text-red-600 hover:underline mr-2">รายละเอียด</a>
               <form method="post" action="{% url 'dashboard:delete' t.pk %}" class="inline" onsubmit="return confirm('ต้องการลบข้อมูลนี้ใช่หรือไม่?')">
@@ -77,7 +100,7 @@
             </td>
           </tr>
           {% empty %}
-          <tr><td colspan="5" class="p-8 text-center text-gray-500">ไม่มีรายการซ่อมในขณะนี้</td></tr>
+          <tr><td colspan="6" class="p-8 text-center text-gray-500">ไม่มีรายการซ่อมในขณะนี้</td></tr>
           {% endfor %}
         </tbody>
       </table>

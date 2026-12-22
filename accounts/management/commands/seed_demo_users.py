@@ -7,13 +7,14 @@ PASSWORD = "demo1234"  # ใช้ตอนพัฒนาเท่านั้�
 DEMO = [
     ("member1", "สมชาย", "ใจดี", "0811111111", User.Role.USER),
     ("tech1", "ช่างเอก", "ซ่อมเก่ง", "0822222222", User.Role.TECHNICIAN),
+    ("tech2", "ช่างบี", "ฝีมือดี", "0855555555", User.Role.TECHNICIAN),
     ("owner1", "เจ้าของ", "ร้านซ่อม", "0833333333", User.Role.OWNER),
     ("admin1", "ผู้ดูแล", "ระบบ", "0844444444", User.Role.ADMIN),
 ]
 
 
 class Command(BaseCommand):
-    help = "สร้างบัญชีทดลอง 4 บทบาท (รหัสผ่าน demo1234)"
+    help = "สร้างบัญชีทดลอง 4 บทบาท (มีช่าง 2 คนไว้ลองแบ่งงาน) (รหัสผ่าน demo1234)"
 
     def handle(self, *args, **options):
         for username, first, last, phone, role in DEMO:

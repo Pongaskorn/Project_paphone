@@ -26,6 +26,16 @@ class RepairTicket(models.Model):
     device_model = models.CharField("รุ่นมือถือ", max_length=100)
     symptom = models.TextField("อาการเสีย")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.NEW, db_index=True)
+    # ช่างที่ได้รับมอบหมาย (เจ้าของร้าน/ผู้ดูแลเป็นคนเลือก) ว่าง = ยังไม่มอบหมาย
+    technician = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="assigned_tickets",
+        limit_choices_to={"role": "technician"},
+        verbose_name="ช่างผู้รับผิดชอบ",
+    )
     note = models.TextField("หมายเหตุจากช่าง (ภายในร้าน)", blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

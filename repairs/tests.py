@@ -106,6 +106,10 @@ class BookingPhotoTests(TestCase):
         self.client.logout()
         self.assertEqual(self.client.get(url).status_code, 302)  # ยังไม่ login
 
+        self.client.force_login(self.tech)
+        self.assertEqual(self.client.get(url).status_code, 403)  # ช่างที่ยังไม่ได้รับมอบหมายงานนี้
+        RepairTicket.objects.update(technician=self.tech)
+
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(url).status_code, 403)  # สมาชิกคนอื่น
 
@@ -120,6 +124,8 @@ class BookingPhotoTests(TestCase):
     def test_photos_shown_to_member_and_staff(self):
         self.post([make_image("1.jpg"), make_image("2.jpg")])
         t = RepairTicket.objects.get()
+        t.technician = self.tech
+        t.save()
         first = TicketPhoto.objects.first()
         photo_url = reverse("repairs:photo", args=[first.pk])
         self.assertContains(self.client.get(reverse("repairs:status")), photo_url)

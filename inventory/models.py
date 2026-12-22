@@ -102,6 +102,8 @@ class TicketPart(models.Model):
     part = models.ForeignKey(Part, on_delete=models.PROTECT, related_name="ticket_usages")
     quantity = models.PositiveIntegerField("จำนวน")
     unit_price = models.DecimalField("ราคาต่อชิ้น (ตอนใช้)", max_digits=8, decimal_places=2)
+    # ต้นทุนต่อชิ้น ณ ตอนที่ใช้ (เก็บไว้ให้กำไรในบัญชีงานซ่อมไม่เพี้ยนเมื่อราคาทุนเปลี่ยนทีหลัง)
+    unit_cost = models.DecimalField("ต้นทุนต่อชิ้น (ตอนใช้)", max_digits=8, decimal_places=2, default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -111,6 +113,10 @@ class TicketPart(models.Model):
     @property
     def total(self):
         return self.quantity * self.unit_price
+
+    @property
+    def cost_total(self):
+        return self.quantity * self.unit_cost
 
     def __str__(self):
         return f"{self.ticket_id}: {self.part} x{self.quantity}"

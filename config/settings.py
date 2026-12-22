@@ -18,7 +18,6 @@ INSTALLED_APPS = [
     "accounts",
     "repairs",
     "catalog",
-    "shop",
     "dashboard",
     "inventory",
     "accounting",
